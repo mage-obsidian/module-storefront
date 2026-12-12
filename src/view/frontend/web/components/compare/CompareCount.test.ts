@@ -11,7 +11,7 @@ beforeEach(() => __reset());
 
 describe("CompareCount", () => {
     it("renders the compare item count and an sr-only live region", () => {
-        __setSection("compare-products", { items: [{ id: 1 }, { id: 2 }, { id: 3 }] });
+        __setSection("compare-products", { items: [{ id: "1" }, { id: "2" }, { id: "3" }] });
 
         const wrapper = mount(CompareCount, { props: { label: "in your compare list" } });
 
@@ -19,6 +19,14 @@ describe("CompareCount", () => {
         const live = wrapper.get('[role="status"]');
         expect(live.attributes("aria-live")).toBe("polite");
         expect(live.text()).toContain("3 in your compare list");
+    });
+
+    it("counts only the entries that are objects", () => {
+        __setSection("compare-products", { items: [{ id: "1" }, "x", null] });
+
+        const wrapper = mount(CompareCount);
+
+        expect(wrapper.get('[role="status"]').text()).toContain("1 in your compare list");
     });
 
     it("hides the badge when nothing is being compared", () => {

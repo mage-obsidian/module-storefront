@@ -85,6 +85,25 @@ describe("getFormKey", () => {
         expect(readCookie()).toBe(key);
     });
 
+    it("returns the raw value of a cookie that cannot be percent-decoded, as the server reads it", () => {
+        document.cookie = "form_key=bad%E0%A4%A; path=/";
+
+        expect(getFormKey()).toBe("bad%E0%A4%A");
+        expect(readCookie()).toBe("bad%E0%A4%A");
+    });
+
+    it("stamps the raw cookie value on submit when the cookie is malformed", () => {
+        document.cookie = "form_key=%; path=/";
+        document.body.innerHTML = '<form><input name="form_key" value="baked"></form>';
+
+        expect(() =>
+            document.querySelector("form")!.dispatchEvent(new Event("submit", { cancelable: true })),
+        ).not.toThrow();
+
+        expect(document.querySelector("input")!.value).toBe("%");
+        expect(readCookie()).toBe("%");
+    });
+
     it("leaves the DOM alone", () => {
         document.body.innerHTML = '<input name="form_key" value="stale">';
 

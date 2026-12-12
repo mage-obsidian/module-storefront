@@ -25,13 +25,35 @@ beforeEach(() => {
 
 describe("useCompare", () => {
     it("reads count and membership from the compare-products section", () => {
-        __setSection("compare-products", { items: [{ id: 12, remove_url: REMOVE }, { id: 34 }] });
+        __setSection("compare-products", { items: [{ id: "12", remove_url: REMOVE }, { id: "34" }] });
         const compare = useCompare();
 
         expect(compare.count.value).toBe(2);
         expect(compare.has(12)).toBe(true);
         expect(compare.has("34")).toBe(true);
         expect(compare.has(99)).toBe(false);
+    });
+
+    it("keeps only the entries that are objects and reads the list url", () => {
+        __setSection("compare-products", {
+            count: 1,
+            countCaption: "1 item",
+            listUrl: "https://shop.test/catalog/product_compare/",
+            items: [{ id: "12", name: "Joust Duffle Bag", product_url: "https://shop.test/joust.html" }, "oops", null],
+        });
+        const compare = useCompare();
+
+        expect(compare.count.value).toBe(1);
+        expect(compare.items.value[0]).toMatchObject({ id: "12", name: "Joust Duffle Bag", remove_url: undefined });
+        expect(compare.listUrl.value).toBe("https://shop.test/catalog/product_compare/");
+    });
+
+    it("treats items that are not a list as an empty compare list", () => {
+        __setSection("compare-products", { items: { 0: { id: "12" } } });
+        const compare = useCompare();
+
+        expect(compare.count.value).toBe(0);
+        expect(compare.has("12")).toBe(false);
     });
 
     it("adds from a form and reloads the section", async () => {
@@ -48,7 +70,7 @@ describe("useCompare", () => {
 
     it("removes by parsing the item's post-data remove_url", async () => {
         const fetchMock = mockFetch();
-        __setSection("compare-products", { items: [{ id: 12, remove_url: REMOVE }] });
+        __setSection("compare-products", { items: [{ id: "12", remove_url: REMOVE }] });
 
         const ok = await useCompare().remove(12);
 
@@ -89,7 +111,7 @@ describe("compare events", () => {
     });
 
     it("adds a failed phase when the server rejects a removal", async () => {
-        __setSection("compare-products", { items: [{ id: 12, remove_url: REMOVE }] });
+        __setSection("compare-products", { items: [{ id: "12", remove_url: REMOVE }] });
         mockFetch(false);
 
         await useCompare().remove(12);

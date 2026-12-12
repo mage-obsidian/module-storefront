@@ -2,6 +2,10 @@
 //
 // SPDX-FileCopyrightText: 2024 Jeanmarcos Juarez
 // SPDX-License-Identifier: MIT
+import { map, text } from "MageObsidian_ModernFrontend::js/payload";
+
+const scriptAttributes = map(text(null));
+
 /**
  * Holds a third-party script until the shopper does something.
  *
@@ -21,8 +25,20 @@ const SIGNALS = ["pointerdown", "keydown", "touchstart", "wheel", "scroll"] as c
 
 const armed = new WeakSet<Element>();
 
+const isEventHandler = (name: string): boolean => name.trim().toLowerCase().startsWith("on");
+
+export function permittedScriptSource(src: string, doc: Document = document): string | null {
+    try {
+        const url = new URL(src, doc.baseURI);
+        return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+    } catch {
+        return null;
+    }
+}
+
 export function loadDeferredScript(element: HTMLElement, doc: Document = document): HTMLScriptElement | null {
-    const src = element.getAttribute("data-src");
+    const declared = element.getAttribute("data-src");
+    const src = declared ? permittedScriptSource(declared, doc) : null;
     if (!src || element.dataset.deferredLoaded === "1") {
         return null;
     }
@@ -34,11 +50,13 @@ export function loadDeferredScript(element: HTMLElement, doc: Document = documen
 
     let attributes: Record<string, string> = {};
     try {
-        attributes = JSON.parse(element.getAttribute("data-attributes") ?? "{}") as Record<string, string>;
+        attributes = scriptAttributes(JSON.parse(element.getAttribute("data-attributes") ?? "{}"));
     } catch {
         attributes = {};
     }
-    Object.entries(attributes).forEach(([name, value]) => script.setAttribute(name, value));
+    Object.entries(attributes)
+        .filter(([name]) => !isEventHandler(name))
+        .forEach(([name, value]) => script.setAttribute(name, value));
 
     doc.head.appendChild(script);
     element.dispatchEvent(new CustomEvent("obsidian:deferred-loaded", { bubbles: true, detail: { src } }));

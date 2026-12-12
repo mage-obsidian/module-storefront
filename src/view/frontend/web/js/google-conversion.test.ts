@@ -75,9 +75,40 @@ describe("startConversion", () => {
         expect(document.head.querySelectorAll("script")).toHaveLength(1);
     });
 
+    it.each([
+        "https://evil.test/pagead/conversion.js",
+        "https://www.googleadservices.com.evil.test/conversion.js",
+        "http://www.googleadservices.com/pagead/conversion.js",
+        "javascript:alert(1)",
+        "/pagead/conversion.js",
+    ])("refuses to load %s and leaves the page globals alone", (src) => {
+        declare({ src });
+
+        startConversion(document, window);
+
+        expect(globals().google_conversion_id).toBeUndefined();
+        expect(document.head.querySelectorAll("script")).toHaveLength(0);
+    });
+
     it("survives a payload it cannot read", () => {
         document.body.innerHTML = '<div data-google-conversion="{oops"></div>';
 
         expect(() => startConversion(document, window)).not.toThrow();
+    });
+
+    it("survives a payload that is not an object", () => {
+        document.body.innerHTML = '<div data-google-conversion="null"></div>';
+
+        expect(() => startConversion(document, window)).not.toThrow();
+        expect(document.head.querySelectorAll("script")).toHaveLength(0);
+    });
+
+    it("takes a consent stored as text for this website", () => {
+        document.cookie = `user_allowed_save_cookie=${encodeURIComponent('{"1":"1"}')}; path=/`;
+        declare({ isCookieRestrictionModeEnabled: true });
+
+        startConversion(document, window);
+
+        expect(document.head.querySelectorAll("script")).toHaveLength(1);
     });
 });

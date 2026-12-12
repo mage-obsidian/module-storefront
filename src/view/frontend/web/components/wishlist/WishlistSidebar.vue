@@ -8,6 +8,15 @@
 import { computed, useId } from "vue";
 import Icon from "MageObsidian_ModernFrontend::elements/Icon";
 import { useCustomerData } from "MageObsidian_ModernFrontend::js/customer-data";
+import {
+    bool,
+    list,
+    map,
+    num,
+    shape,
+    text,
+    type Decoded,
+} from "MageObsidian_ModernFrontend::js/payload";
 import { getFormKey } from "MageObsidian_Storefront::js/form-key-provider";
 
 interface Labels {
@@ -17,21 +26,27 @@ interface Labels {
     remove: string;
 }
 
-interface PostData {
-    action: string;
-    data: Record<string, string>;
-}
+const postData = shape({ action: text(""), data: map(text("")) });
 
-interface WishlistEntry {
-    image?: { src?: string; width?: number; height?: number; alt?: string };
-    product_id: number | string;
-    product_name: string;
-    product_url: string;
-    product_price?: string;
-    product_is_saleable_and_visible?: boolean;
-    add_to_cart_params?: string;
-    delete_item_params?: string;
-}
+const wishlistEntry = shape({
+    image: shape({
+        src: text(undefined),
+        width: num(undefined),
+        height: num(undefined),
+        alt: text(undefined),
+    }),
+    product_id: text(""),
+    product_name: text(""),
+    product_url: text(""),
+    product_price: text(undefined),
+    product_is_saleable_and_visible: bool(false),
+    add_to_cart_params: text(undefined),
+    delete_item_params: text(undefined),
+});
+
+const wishlistSection = shape({ items: list(wishlistEntry), counter: text("") });
+
+type PostData = NonNullable<Decoded<typeof postData>>;
 
 const props = defineProps<{ labels: Labels; listUrl: string }>();
 
@@ -40,23 +55,22 @@ const headingId = useId();
 
 function parse(raw?: string): PostData | null {
     try {
-        const parsed = JSON.parse(raw ?? "") as Partial<PostData>;
-        return parsed.action ? { action: parsed.action, data: parsed.data ?? {} } : null;
+        const post = postData(JSON.parse(raw ?? ""));
+        return post?.action ? post : null;
     } catch {
         return null;
     }
 }
 
-const rows = computed(() => {
-    const items = customerData.section("wishlist")?.items;
-    const entries = Array.isArray(items) ? (items as WishlistEntry[]) : [];
-    return entries.map((entry) => ({
+const section = computed(() => wishlistSection(customerData.section("wishlist")));
+const rows = computed(() =>
+    (section.value?.items ?? []).map((entry) => ({
         entry,
         add: entry.product_is_saleable_and_visible ? parse(entry.add_to_cart_params) : null,
         remove: parse(entry.delete_item_params),
-    }));
-});
-const counter = computed(() => String(customerData.section("wishlist")?.counter ?? ""));
+    })),
+);
+const counter = computed(() => section.value?.counter ?? "");
 
 const removeLabel = (name: string): string => props.labels.remove.replace("%1", name);
 </script>
@@ -81,7 +95,7 @@ const removeLabel = (name: string): string => props.labels.remove.replace("%1", 
                 </a>
                 <div class="flex min-w-0 flex-1 flex-col gap-1">
                     <a :href="entry.product_url" class="text-sm text-ink hover:text-accent">{{ entry.product_name }}</a>
-                    <div v-if="entry.product_price" class="font-mono text-sm text-ink" v-html="entry.product_price"></div>
+                    <div v-if="entry.product_price" class="font-mono text-sm text-ink" v-html-safe="entry.product_price"></div>
                     <div class="mt-1 flex items-center gap-3">
                         <template v-if="add">
                             <form :action="add.action" method="post" data-wishlist-add>

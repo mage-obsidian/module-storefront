@@ -17,8 +17,8 @@ const removal = (id: number) =>
     JSON.stringify({ action: `https://shop.test/catalog/product_compare/remove/product/${id}`, data: { product: id } });
 
 const items = [
-    { id: 11, name: "Joust Duffle Bag", product_url: "https://shop.test/joust.html", remove_url: removal(11) },
-    { id: 12, name: "Crown Summit &amp; Pack", product_url: "https://shop.test/crown.html", remove_url: removal(12) },
+    { id: "11", name: "Joust Duffle Bag", product_url: "https://shop.test/joust.html", remove_url: removal(11) },
+    { id: "12", name: "Crown Summit &amp; Pack", product_url: "https://shop.test/crown.html", remove_url: removal(12) },
 ];
 
 beforeEach(() => {
@@ -28,6 +28,24 @@ beforeEach(() => {
 });
 
 describe("CompareSidebar", () => {
+    it("paints a product name that carries markup through the safe-HTML filter", () => {
+        __setSection("compare-products", {
+            items: [
+                {
+                    ...items[0],
+                    name:
+                        'Joust <b id="clobber" style="color:red" onmouseover="alert(1)">Duffle</b> Bag' +
+                        "<script>alert(2)</script>",
+                },
+            ],
+            listUrl: "https://shop.test/catalog/product_compare/",
+        });
+
+        const wrapper = mount(CompareSidebar, { props: { labels } });
+
+        expect(wrapper.get("li a").element.innerHTML).toBe("Joust <b>Duffle</b> Bag");
+    });
+
     it("renders nothing while nothing is being compared", () => {
         const wrapper = mount(CompareSidebar, { props: { labels } });
 
