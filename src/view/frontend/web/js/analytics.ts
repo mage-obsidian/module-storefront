@@ -14,8 +14,15 @@
  * is a purchase that is never reported.
  */
 import { bool, list, num, shape, text, type Decoded } from "MageObsidian_ModernFrontend::js/payload";
+import { isGoogleAnalyticsConsumerClaimed } from "MageObsidian_Storefront::js/analytics-events";
 import { consentFields, hasConsent } from "MageObsidian_Storefront::js/consent";
 import { whenReady, type DeferUntil } from "MageObsidian_Storefront::js/deferred-scripts";
+
+export const LEGACY_ANALYTICS_SHIM_DEPRECATED = {
+    since: "4.5.0",
+    removeIn: "5.0.0",
+    replacement: "mage-obsidian/module-google-analytics",
+} as const;
 
 const orderTracking = shape({
     transaction_id: text(""),
@@ -59,7 +66,26 @@ type Holder = Window & { dataLayer?: unknown[]; gtag?: Gtag };
 
 const SELECTOR = "[data-analytics]";
 const ADS_SELECTOR = "[data-google-ads]";
+const CONSUMER_MARKER_SELECTOR = "[data-google-analytics-consumer]";
 const LIBRARY = "https://www.googletagmanager.com/gtag/js?id=";
+
+export const ALLOWED_GOOGLE_ADS_HOSTS: ReadonlySet<string> = new Set([
+    "www.googletagmanager.com",
+    "www.googleadservices.com",
+    "googleads.g.doubleclick.net",
+]);
+
+export function permittedGoogleAdsSource(src: string): string | null {
+    try {
+        const url = new URL(src);
+        if (url.protocol !== "https:" || url.username !== "" || url.password !== "") {
+            return null;
+        }
+        return ALLOWED_GOOGLE_ADS_HOSTS.has(url.host) ? url.href : null;
+    } catch {
+        return null;
+    }
+}
 
 export function mayReport(config: AnalyticsConfig, doc: Document = document): boolean {
     if (!config.googleAnalyticsAvailable || !config.pageTrackingData?.measurementId) {
@@ -77,8 +103,8 @@ function queueOf(view: Window): Gtag {
     holder.dataLayer = holder.dataLayer ?? [];
     const gtag: Gtag =
         holder.gtag ??
-        function (...args: unknown[]) {
-            holder.dataLayer?.push(args);
+        function () {
+            holder.dataLayer?.push(arguments);
         };
     holder.gtag = gtag;
     return gtag;
@@ -127,8 +153,24 @@ export function report(config: AnalyticsConfig, view: Window = window): void {
     }
 }
 
+export function isSuppressedByGoogleAnalyticsConsumer(
+    root: ParentNode = document,
+    doc: Document = document,
+): boolean {
+    if (isGoogleAnalyticsConsumerClaimed()) {
+        return true;
+    }
+    if (typeof root.querySelector === "function" && root.querySelector(CONSUMER_MARKER_SELECTOR) !== null) {
+        return true;
+    }
+    return typeof doc.querySelector === "function" && doc.querySelector(CONSUMER_MARKER_SELECTOR) !== null;
+}
+
 export function startAnalytics(root: ParentNode = document, view: Window = window): void {
     const doc = (root as Document).defaultView?.document ?? document;
+    if (isSuppressedByGoogleAnalyticsConsumer(root, doc)) {
+        return;
+    }
 
     root.querySelectorAll<HTMLElement>(SELECTOR).forEach((element) => {
         let config: AnalyticsConfig | null;
@@ -162,14 +204,15 @@ export function startAnalytics(root: ParentNode = document, view: Window = windo
         } catch {
             return;
         }
-        if (config === null || !mayAdvertise(config, doc)) {
+        const adsSrc = config ? permittedGoogleAdsSource(config.src) : null;
+        if (config === null || adsSrc === null || !mayAdvertise(config, doc)) {
             return;
         }
 
         advertise(config, view);
 
         const until = (element.getAttribute("data-until") as DeferUntil | null) ?? "interaction";
-        whenReady(until, () => fetchLibrary(doc, config.src), view);
+        whenReady(until, () => fetchLibrary(doc, adsSrc), view);
     });
 }
 

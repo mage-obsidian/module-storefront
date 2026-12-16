@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace MageObsidian\Storefront\Test\Unit\ViewModel;
 
 use Magento\Cookie\Helper\Cookie as CookieHelper;
+use Magento\Framework\Module\Manager as ModuleManager;
 use Magento\GoogleAdwords\Helper\Data;
 use Magento\Store\Api\Data\WebsiteInterface;
 use Magento\Store\Model\StoreManagerInterface;
@@ -29,8 +30,14 @@ class LegacyGoogleAdsConversionTest extends TestCase
         bool $active = true,
         bool $sendsCurrency = true,
         bool $restricted = false,
-        bool $declined = false
+        bool $declined = false,
+        bool $moduleEnabled = true
     ): LegacyGoogleAdsConversion {
+        $moduleManager = $this->createStub(ModuleManager::class);
+        $moduleManager->method('isEnabled')->willReturnCallback(
+            static fn (string $module): bool => $module === 'Magento_GoogleAdwords' && $moduleEnabled
+        );
+
         $helper = $this->createStub(Data::class);
         $helper->method('isGoogleAdwordsActive')->willReturn($active);
         $helper->method('getConversionId')->willReturn(123456);
@@ -54,7 +61,7 @@ class LegacyGoogleAdsConversionTest extends TestCase
         $stores = $this->createStub(StoreManagerInterface::class);
         $stores->method('getWebsite')->willReturn($website);
 
-        return new LegacyGoogleAdsConversion($helper, $cookies, $stores);
+        return new LegacyGoogleAdsConversion($moduleManager, $helper, $cookies, $stores);
     }
 
     public function testItHandsTheConfiguredValuesToTheConversionScript(): void
@@ -101,6 +108,31 @@ class LegacyGoogleAdsConversionTest extends TestCase
         $this->assertSame('', $viewModel->pixelUrl());
     }
 
+    public function testADisabledModuleEmitsNothingEvenWhenTheStoreFlagIsOn(): void
+    {
+        $viewModel = $this->viewModel(active: true, moduleEnabled: false);
+
+        $this->assertSame([], $viewModel->conversion());
+        $this->assertSame('', $viewModel->pixelUrl());
+    }
+
+    public function testADisabledModuleNeverAsksTheHelper(): void
+    {
+        $moduleManager = $this->createStub(ModuleManager::class);
+        $moduleManager->method('isEnabled')->willReturn(false);
+        $helper = $this->createMock(Data::class);
+        $helper->expects($this->never())->method('isGoogleAdwordsActive');
+        $viewModel = new LegacyGoogleAdsConversion(
+            $moduleManager,
+            $helper,
+            $this->createStub(CookieHelper::class),
+            $this->createStub(StoreManagerInterface::class)
+        );
+
+        $this->assertSame([], $viewModel->conversion());
+        $this->assertSame('', $viewModel->pixelUrl());
+    }
+
     public function testThePixelIsOfferedToAShopperWhoHasNotDeclinedCookies(): void
     {
         $this->assertStringContainsString('label=thanks', $this->viewModel()->pixelUrl());
@@ -109,5 +141,29 @@ class LegacyGoogleAdsConversionTest extends TestCase
     public function testThePixelStaysOutForAShopperWhoHasNotAcceptedCookies(): void
     {
         $this->assertSame('', $this->viewModel(restricted: true, declined: true)->pixelUrl());
+    }
+
+    public function testSuppressesLegacyConversionWhenModuleGoogleAnalyticsIsEnabled(): void
+    {
+        $this->assertSame('4.5.0', LegacyGoogleAdsConversion::DEPRECATED_SINCE);
+        $this->assertSame('5.0.0', LegacyGoogleAdsConversion::REMOVED_IN);
+        $this->assertSame('mage-obsidian/module-google-analytics', LegacyGoogleAdsConversion::REPLACEMENT_PACKAGE);
+
+        $helper = $this->createStub(Data::class);
+        $helper->method('isGoogleAdwordsActive')->willReturn(true);
+
+        $moduleManager = $this->createMock(ModuleManager::class);
+        $moduleManager->method('isEnabled')
+            ->willReturnCallback(static fn (string $module): bool => $module === 'MageObsidian_GoogleAnalytics');
+
+        $vm = new LegacyGoogleAdsConversion(
+            $moduleManager,
+            $helper,
+            $this->createStub(CookieHelper::class),
+            $this->createStub(StoreManagerInterface::class)
+        );
+
+        $this->assertSame([], $vm->conversion());
+        $this->assertSame('', $vm->pixelUrl());
     }
 }

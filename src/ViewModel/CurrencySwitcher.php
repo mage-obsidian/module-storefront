@@ -9,8 +9,6 @@ declare(strict_types=1);
 
 namespace MageObsidian\Storefront\ViewModel;
 
-use Magento\Framework\App\ActionInterface;
-use Magento\Framework\Url\EncoderInterface;
 use Magento\Framework\UrlInterface;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Magento\Store\Model\StoreManagerInterface;
@@ -30,15 +28,9 @@ class CurrencySwitcher implements ArgumentInterface
 {
     private const SWITCH_ROUTE = 'directory/currency/switch';
 
-    /**
-     * @param StoreManagerInterface $storeManager
-     * @param UrlInterface $url
-     * @param EncoderInterface $urlEncoder
-     */
     public function __construct(
         private readonly StoreManagerInterface $storeManager,
-        private readonly UrlInterface $url,
-        private readonly EncoderInterface $urlEncoder
+        private readonly UrlInterface $url
     ) {
     }
 
@@ -52,13 +44,17 @@ class CurrencySwitcher implements ArgumentInterface
         try {
             $store = $this->storeManager->getStore();
             $current = (string)$store->getCurrentCurrencyCode();
-            $uenc = $this->urlEncoder->encode($this->url->getCurrentUrl());
 
             $items = [];
+            $base = (string)$store->getBaseCurrencyCode();
+            $baseCurrency = $store->getBaseCurrency();
             foreach ($store->getAvailableCurrencyCodes(true) as $code) {
+                if ((string)$code !== $base && !$this->hasRate($baseCurrency, (string)$code)) {
+                    continue;
+                }
                 $items[] = [
                     'label' => (string)$code,
-                    'url' => $this->switchUrl((string)$code, $uenc),
+                    'url' => $this->switchUrl((string)$code),
                     'current' => $code === $current,
                 ];
             }
@@ -93,19 +89,22 @@ class CurrencySwitcher implements ArgumentInterface
         return count($this->getItems()) > 1;
     }
 
-    /**
-     * Build the native GET switch URL for a currency code, with a uenc return.
-     *
-     * @param string $code
-     * @param string $uenc
-     * @return string
-     */
-    private function switchUrl(string $code, string $uenc): string
+    private function hasRate(mixed $baseCurrency, string $code): bool
+    {
+        try {
+            $rate = $baseCurrency->getRate($code);
+        } catch (Throwable) {
+            return false;
+        }
+
+        return is_numeric($rate) && (float)$rate > 0.0;
+    }
+
+    private function switchUrl(string $code): string
     {
         return $this->url->getUrl(self::SWITCH_ROUTE, [
             '_query' => [
                 'currency' => $code,
-                ActionInterface::PARAM_NAME_URL_ENCODED => $uenc,
             ],
         ]);
     }

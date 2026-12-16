@@ -10,13 +10,21 @@ declare(strict_types=1);
 namespace MageObsidian\Storefront\ViewModel;
 
 use Magento\Cookie\Helper\Cookie as CookieHelper;
+use Magento\Framework\Module\Manager as ModuleManager;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Magento\GoogleAdwords\Helper\Data;
 use Magento\Store\Model\StoreManagerInterface;
 
 class LegacyGoogleAdsConversion implements ArgumentInterface
 {
+    public const string DEPRECATED_SINCE = '4.5.0';
+    public const string REMOVED_IN = '5.0.0';
+    public const string REPLACEMENT_PACKAGE = 'mage-obsidian/module-google-analytics';
+
+    private const string REPLACEMENT_MODULE = 'MageObsidian_GoogleAnalytics';
+
     public function __construct(
+        private readonly ModuleManager $moduleManager,
         private readonly Data $helper,
         private readonly CookieHelper $cookies,
         private readonly StoreManagerInterface $stores
@@ -25,7 +33,7 @@ class LegacyGoogleAdsConversion implements ArgumentInterface
 
     public function conversion(): array
     {
-        if (!$this->helper->isGoogleAdwordsActive()) {
+        if (!$this->isActive()) {
             return [];
         }
 
@@ -52,10 +60,19 @@ class LegacyGoogleAdsConversion implements ArgumentInterface
 
     public function pixelUrl(): string
     {
-        if (!$this->helper->isGoogleAdwordsActive() || $this->cookies->isUserNotAllowSaveCookie()) {
+        if (!$this->isActive() || $this->cookies->isUserNotAllowSaveCookie()) {
             return '';
         }
 
         return $this->helper->getConversionImgSrc();
+    }
+
+    private function isActive(): bool
+    {
+        if ($this->moduleManager->isEnabled(self::REPLACEMENT_MODULE)) {
+            return false;
+        }
+
+        return $this->moduleManager->isEnabled('Magento_GoogleAdwords') && $this->helper->isGoogleAdwordsActive();
     }
 }
